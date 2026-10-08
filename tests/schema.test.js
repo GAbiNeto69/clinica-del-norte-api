@@ -1,0 +1,1 @@
+import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';test('índice único de reservas activas',()=>{const sql=fs.readFileSync(new URL('../sql/001_schema.sql',import.meta.url),'utf8');assert.match(sql,/CREATE UNIQUE INDEX.*ux_cita_ocupada/)});

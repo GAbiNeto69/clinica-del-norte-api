@@ -1,0 +1,12 @@
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+CREATE TABLE IF NOT EXISTS usuarios(id UUID PRIMARY KEY DEFAULT gen_random_uuid(), nombre TEXT NOT NULL, email TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL, rol TEXT NOT NULL CHECK(rol IN ('PACIENTE','RECEPCIONISTA','MEDICO')), medico_id UUID);
+CREATE TABLE IF NOT EXISTS medicos(id UUID PRIMARY KEY DEFAULT gen_random_uuid(), nombre TEXT NOT NULL, especialidad TEXT NOT NULL, activo BOOLEAN NOT NULL DEFAULT true);
+ALTER TABLE usuarios DROP CONSTRAINT IF EXISTS usuarios_medico_id_fkey;
+ALTER TABLE usuarios ADD CONSTRAINT usuarios_medico_id_fkey FOREIGN KEY(medico_id) REFERENCES medicos(id);
+CREATE TABLE IF NOT EXISTS disponibilidad(id UUID PRIMARY KEY DEFAULT gen_random_uuid(), medico_id UUID NOT NULL REFERENCES medicos(id), dia_semana INT NOT NULL CHECK(dia_semana BETWEEN 0 AND 6), hora TIME NOT NULL, UNIQUE(medico_id,dia_semana,hora));
+CREATE TABLE IF NOT EXISTS citas(id UUID PRIMARY KEY DEFAULT gen_random_uuid(), medico_id UUID NOT NULL REFERENCES medicos(id), paciente_id UUID NOT NULL REFERENCES usuarios(id), fecha DATE NOT NULL, hora TIME NOT NULL, estado TEXT NOT NULL DEFAULT 'RESERVADA' CHECK(estado IN ('RESERVADA','CANCELADA')), updated_at TIMESTAMPTZ NOT NULL DEFAULT now());
+CREATE UNIQUE INDEX IF NOT EXISTS ux_cita_ocupada ON citas(medico_id,fecha,hora) WHERE estado='RESERVADA';
+CREATE INDEX IF NOT EXISTS ix_citas_paciente ON citas(paciente_id,fecha);
+CREATE INDEX IF NOT EXISTS ix_citas_medico ON citas(medico_id,fecha);
+CREATE TABLE IF NOT EXISTS operaciones(id UUID PRIMARY KEY, usuario_id UUID NOT NULL REFERENCES usuarios(id), respuesta JSONB NOT NULL, creado_en TIMESTAMPTZ NOT NULL DEFAULT now());
+INSERT INTO medicos(nombre,especialidad) SELECT 'Médico '||n, (ARRAY['Medicina General','Pediatría','Cardiología','Dermatología','Neurología'])[1+(n%5)] FROM generate_series(1,30) n WHERE NOT EXISTS (SELECT 1 FROM medicos WHERE nombre='Médico '||n);
