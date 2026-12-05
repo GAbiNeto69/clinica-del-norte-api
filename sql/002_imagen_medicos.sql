@@ -1,0 +1,3 @@
+ALTER TABLE medicos
+    ADD COLUMN IF NOT EXISTS imagen_id UUID,
+    ADD COLUMN IF NOT EXISTS imagen_jpeg BYTEA;
