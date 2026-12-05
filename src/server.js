@@ -10,6 +10,29 @@ const id=z.string().uuid();const fecha=z.string().regex(/^\d{4}-\d{2}-\d{2}$/);c
 const medicoSchema=z.object({nombre:z.string().min(2),especialidad:z.string().min(2)});
 const citaSchema=z.object({medico_id:id,fecha,hora,paciente_id:id.optional()});
 const bad=(res,e)=>res.status(400).json({error:e.message});
+const registroSchema = z.object({
+  nombre: z.string().trim().min(2).max(120),
+  email: z.string().trim().email().max(254).transform(email => email.toLowerCase()),
+  password: z.string().min(8).refine(password => Buffer.byteLength(password, 'utf8') <= 72)
+});
+
+app.post('/api/auth/register', asyncRoute(async (req, res) => {
+  const registro = registroSchema.safeParse(req.body);
+  if (!registro.success) {
+    return res.status(400).json({error: 'Ingresa un nombre y correo válidos y una contraseña de al menos 8 caracteres y hasta 72 bytes.'});
+  }
+  const {nombre, email, password} = registro.data;
+  const hash = await bcrypt.hash(password, 12);
+  const {rows} = await pool.query(
+    "INSERT INTO usuarios(nombre, email, password_hash, rol) " +
+    "SELECT $1, $2, $3, 'PACIENTE' WHERE NOT EXISTS (SELECT 1 FROM usuarios WHERE lower(email) = $2) " +
+    "ON CONFLICT (email) DO NOTHING RETURNING id, nombre, email, rol",
+    [nombre, email, hash]
+  );
+  if (!rows.length) return res.status(409).json({error: 'El correo ya está registrado.'});
+  res.status(201).json({usuario: rows[0]});
+}));
+
 app.post('/api/auth/login',asyncRoute(async(req,res)=>{const parsed=z.object({email:z.string().email(),password:z.string().min(1)}).safeParse(req.body);if(!parsed.success)return bad(res,parsed.error);const {rows}=await pool.query('SELECT * FROM usuarios WHERE email=$1',[parsed.data.email]);const u=rows[0];if(!u||!(await bcrypt.compare(parsed.data.password,u.password_hash)))return res.status(401).json({error:'Credenciales incorrectas'});const token=jwt.sign({id:u.id,rol:u.rol,medico_id:u.medico_id},process.env.JWT_SECRET,{expiresIn:'8h'});res.json({token,usuario:{id:u.id,nombre:u.nombre,rol:u.rol,medico_id:u.medico_id}})}));
 app.use('/api',auth);
 app.get('/api/medicos',asyncRoute(async(req,res)=>res.json((await pool.query('SELECT * FROM medicos WHERE activo=true ORDER BY nombre')).rows)));
